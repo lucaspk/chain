@@ -1,0 +1,19 @@
+{
+  "name": "chain",
+  "short_name": "chain",
+  "description": "Acompanhe seus hábitos, um dia de cada vez.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f8f6",
+  "theme_color": "#f4f8f6",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
