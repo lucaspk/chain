@@ -110,6 +110,7 @@ function renderToday(state) {
   }
 
   const today = localDateKey();
+  const yesterday = daysAgoKey(1);
   const activeHabits = visibleHabits.filter((habit) => !habit.paused);
   const pausedHabits = visibleHabits.filter((habit) => habit.paused);
   const daysToShow = 15;
@@ -126,7 +127,8 @@ function renderToday(state) {
     }).join("");
     const icon = habit.icon || fallbackIcons[index % fallbackIcons.length];
     const expanded = expandedHabitIds.has(habit.id);
-    const yesterdayMissed = !completed.has(daysAgoKey(1)) && !completed.has(today) && !habit.paused;
+    const createdDate = localDateKey(new Date(habit.createdAt));
+    const yesterdayMissed = createdDate <= yesterday && !completed.has(yesterday) && !completed.has(today) && !habit.paused;
     const details = expanded
       ? `<div class="habit-actions-inline">
           <button class="habit-action-button" data-action="edit" data-habit-id="${escapeHtml(habit.id)}" type="button">Editar</button>
