@@ -28,3 +28,8 @@ Abra o endereço informado no navegador. Os dados são salvos primeiro no banco 
 - Definir o formato dos documentos de hábitos e check-ins no Firestore e manter a gravação local antes da sincronização quando a conexão estiver indisponível.
 - Publicar e testar Firestore Security Rules: exigir usuário autenticado, provedor Google e `request.auth.token.email == "lucassdyas9@gmail.com"` (e `email_verified == true`); negar por padrão todas as outras leituras e gravações. Validar também as regras com o Firebase Emulator antes de publicar.
 - A restrição do e-mail deve ser aplicada nas Security Rules, não apenas na interface: login Google sozinho não autoriza usuários e esconder ações no cliente não é controle de acesso.
+
+
+# TODO
+- organizar esses arquivos em dirs []
+- tapa na ui e validar até ficar de uma forma que goste -> pedir ao chatgpt astra 6.3 para validar.

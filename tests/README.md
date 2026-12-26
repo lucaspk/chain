@@ -1,0 +1,34 @@
+# Testes
+
+Com Node.js 22 ou superior:
+
+```sh
+npm ci
+npm test
+```
+
+Os testes usam o executor nativo do Node, o relógio controlado e um DOM mínimo
+em `browser.mjs`. Os módulos reais `app.js` e `db.js` são carregados sem
+reescrever seu código; o IndexedDB é fornecido por `fake-indexeddb`.
+Cada teste recebe um banco isolado. A sincronização em background é simulada.
+Não há teste de interface em navegador real nesta suíte.
+
+O fuso é fixado em `America/Fortaleza` para verificar viradas de dia e a
+diferença entre datas locais e UTC. A opção `--experimental-vm-modules`
+permite carregar os módulos do navegador num contexto isolado e pode emitir
+um aviso do Node.
+
+A suíte cobre virada de dia, retorno ao app, cliques em telas desatualizadas,
+envio duplicado, recuperação após falha de armazenamento, avisos de falta,
+períodos de pausa e arquivo, dados antigos, check-ins, sequência, exclusão
+e preservação dos dados na fila de sincronização.
+
+Siga `AGENTS.MD`: para cada problema, adicione um teste que o reproduza,
+execute e confirme a falha antes de corrigir. Depois execute `npm test`.
+
+Pausas e arquivos passam a registrar intervalos de inatividade. Um dia que
+teve inatividade não gera aviso de falta; retomar exatamente à meia-noite
+permite cobrar o dia que se inicia. Para hábitos antigos que continuam
+inativos, o início do intervalo é desconhecido (`null`), evitando cobrar
+um dia sem dados suficientes. Períodos antigos já encerrados não podem
+ser reconstruídos.

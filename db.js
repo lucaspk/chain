@@ -66,7 +66,7 @@ function queueOperation(state, type, payload) {
   state.pendingOperations.push({
     id: crypto.randomUUID(),
     type,
-    payload,
+    payload: structuredClone(payload),
     createdAt: new Date().toISOString(),
   });
 }
@@ -103,10 +103,25 @@ export async function updateHabit(habitId, fields) {
   });
 }
 
+function beginInactivePeriod(habit) {
+  const periods = habit.inactivePeriods ??= [];
+  if (periods.at(-1)?.end === null) return;
+  // Older inactive habits have no known start date. Keep that uncertainty.
+  const start = habit.paused || habit.archived ? null : new Date().toISOString();
+  periods.push({ start, end: null });
+}
+
+function endInactivePeriod(habit) {
+  beginInactivePeriod(habit);
+  habit.inactivePeriods.at(-1).end = new Date().toISOString();
+}
+
 export async function toggleHabitPaused(habitId) {
   await updateAppState((state) => {
     const habit = state.habits.find((item) => item.id === habitId);
     if (!habit) return;
+    if (habit.paused) endInactivePeriod(habit);
+    else beginInactivePeriod(habit);
     habit.paused = !habit.paused;
     queueOperation(state, "habit.update", { ...habit });
   });
@@ -116,6 +131,7 @@ export async function archiveHabit(habitId) {
   await updateAppState((state) => {
     const habit = state.habits.find((item) => item.id === habitId);
     if (!habit) return;
+    beginInactivePeriod(habit);
     habit.archived = true;
     habit.paused = false;
     queueOperation(state, "habit.update", { ...habit });
@@ -126,6 +142,7 @@ export async function restoreArchivedHabit(habitId) {
   await updateAppState((state) => {
     const habit = state.habits.find((item) => item.id === habitId && item.archived);
     if (!habit) return;
+    endInactivePeriod(habit);
     habit.archived = false;
     queueOperation(state, "habit.update", { ...habit });
   });

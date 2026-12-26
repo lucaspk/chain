@@ -1,0 +1,2 @@
+- Sempre que encontrar um problema, crie um teste que o reproduz e só depois implemente o fix.
+- Ao final, faz commit e push.

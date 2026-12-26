@@ -38,6 +38,9 @@ const activeViews = { today: "Hoje", history: "Histórico", archive: "Arquivo" }
 let currentView = "today";
 let toastTimeout;
 let editingHabitId = null;
+let savingHabit = false;
+let renderedDate = null;
+let dayRefreshTimeout;
 const expandedHabitIds = new Set();
 
 function localDateKey(date = new Date()) {
@@ -78,6 +81,16 @@ function daysAgoKey(offset) {
 
 function completedDatesFor(habitId, checkIns) {
   return new Set(checkIns.filter((item) => item.habitId === habitId).map((item) => item.date));
+}
+
+function wasInactiveOn(habit, date) {
+  const dayStart = dateFromKey(date);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+  return (habit.inactivePeriods ?? []).some((period) =>
+    (period.start === null || new Date(period.start) < dayEnd)
+    && (period.end === null || new Date(period.end) > dayStart));
 }
 
 function calculateStreak(habitId, checkIns) {
@@ -128,7 +141,8 @@ function renderToday(state) {
     const icon = habit.icon || fallbackIcons[index % fallbackIcons.length];
     const expanded = expandedHabitIds.has(habit.id);
     const createdDate = localDateKey(new Date(habit.createdAt));
-    const yesterdayMissed = createdDate <= yesterday && !completed.has(yesterday) && !completed.has(today) && !habit.paused;
+    const yesterdayMissed = createdDate <= yesterday && !wasInactiveOn(habit, yesterday)
+      && !completed.has(yesterday) && !completed.has(today) && !habit.paused;
     const details = expanded
       ? `<div class="habit-actions-inline">
           <button class="habit-action-button" data-action="edit" data-habit-id="${escapeHtml(habit.id)}" type="button">Editar</button>
@@ -233,7 +247,32 @@ async function render() {
   if (currentView === "today") renderToday(state);
   else if (currentView === "history") renderHistory(state);
   else renderArchive(state);
+  renderedDate = localDateKey();
 }
+
+function scheduleDayRefresh() {
+  window.clearTimeout(dayRefreshTimeout);
+  const now = new Date();
+  const nextDay = new Date(now);
+  nextDay.setHours(24, 0, 0, 0);
+  dayRefreshTimeout = window.setTimeout(refreshForNewDay, nextDay - now);
+}
+
+async function refreshForNewDay() {
+  try {
+    if (renderedDate !== localDateKey()) await render();
+  } catch (error) {
+    console.error("Não foi possível atualizar o dia.", error);
+    showToast("Não foi possível atualizar. Tente novamente.");
+  } finally {
+    scheduleDayRefresh();
+  }
+}
+
+window.addEventListener("focus", refreshForNewDay);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") return refreshForNewDay();
+});
 
 function showToast(message) {
   toast.textContent = message;
@@ -282,6 +321,7 @@ document.querySelector("#cancel-dialog").addEventListener("click", () => dialog.
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (savingHabit) return;
   const values = new FormData(form);
   const habit = {
     name: String(values.get("name") ?? "").trim(),
@@ -294,10 +334,14 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   const wasEditing = Boolean(editingHabitId);
+  const habitId = editingHabitId;
+  const submitButton = form.querySelector('[type="submit"]');
+  savingHabit = true;
+  submitButton.disabled = true;
   try {
-    if (editingHabitId) await updateHabit(editingHabitId, habit);
+    if (habitId) await updateHabit(habitId, habit);
     else await addHabit(habit);
-    if (editingHabitId) expandedHabitIds.delete(editingHabitId);
+    if (habitId) expandedHabitIds.delete(habitId);
     dialog.close();
     editingHabitId = null;
     currentView = "today";
@@ -307,6 +351,9 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     console.error("Não foi possível salvar o hábito localmente.", error);
     showToast("Não foi possível salvar. Tente novamente.");
+  } finally {
+    savingHabit = false;
+    submitButton.disabled = false;
   }
 });
 
@@ -352,6 +399,11 @@ content.addEventListener("click", async (event) => {
       await restoreArchivedHabit(habitId);
       showToast("Hábito desarquivado.");
     } else if (button.dataset.action === "toggle") {
+      if (renderedDate !== localDateKey()) {
+        await render();
+        showToast("O dia mudou. Confira o hábito e marque novamente.");
+        return;
+      }
       const completed = await toggleTodayCheckIn(habitId);
       showToast(completed ? "Mais um dia concluído!" : "Conclusão de hoje desfeita.");
     }
@@ -428,6 +480,7 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+scheduleDayRefresh();
 render().catch((error) => {
   console.error("Não foi possível carregar os dados locais.", error);
   content.innerHTML = emptyState("Não foi possível abrir seus hábitos", "Tente novamente.");
