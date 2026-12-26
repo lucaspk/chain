@@ -90,6 +90,7 @@ export async function addHabit(fields) {
 }
 
 export async function updateHabit(habitId, fields) {
+  let updated = false;
   await updateAppState((state) => {
     const habit = state.habits.find((item) => item.id === habitId);
     if (!habit) return;
@@ -100,7 +101,13 @@ export async function updateHabit(habitId, fields) {
       description: fields.description.trim(),
     });
     queueOperation(state, "habit.update", { ...habit });
+    updated = true;
   });
+  if (!updated) {
+    const error = new Error("Este hábito foi excluído em outra aba. Seu rascunho foi mantido para você copiar.");
+    error.code = "HABIT_NOT_FOUND";
+    throw error;
+  }
 }
 
 function beginInactivePeriod(habit) {
@@ -158,20 +165,21 @@ export async function removeHabit(habitId) {
   });
 }
 
-export async function toggleTodayCheckIn(habitId) {
+export async function toggleTodayCheckIn(habitId, desiredCompleted) {
   const date = localDateKey();
   let completed = false;
   await updateAppState((state) => {
     const habit = state.habits.find((item) => item.id === habitId);
     if (!habit || habit.paused || habit.archived) return;
     const exists = state.checkIns.some((item) => item.habitId === habitId && item.date === date);
-    if (exists) {
+    completed = desiredCompleted ?? !exists;
+    if (completed === exists) return;
+    if (!completed) {
       state.checkIns = state.checkIns.filter((item) => !(item.habitId === habitId && item.date === date));
     } else {
       state.checkIns.push({ id: `${habitId}:${date}`, habitId, date, createdAt: new Date().toISOString() });
-      completed = true;
     }
-    queueOperation(state, exists ? "checkIn.delete" : "checkIn.create", { habitId, date });
+    queueOperation(state, completed ? "checkIn.create" : "checkIn.delete", { habitId, date });
   });
   return completed;
 }

@@ -36,6 +36,7 @@ class Element {
   }
   querySelectorAll() { return []; }
   setAttribute(name, value) { this.attributes.set(name, value); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
   removeAttribute(name) { this.attributes.delete(name); }
   focus() {}
   showModal() { this.open = true; }
@@ -52,6 +53,12 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed } = {}) 
   document.body = new Element();
   document.visibilityState = 'visible';
   document.hidden = false;
+  const views = ['today', 'history', 'archive'].map(view => {
+    const button = new Element();
+    button.dataset.view = view;
+    return button;
+  });
+  document.querySelectorAll = selector => selector === '[data-view]' ? views : [];
   const form = document.querySelector('#habit-form');
   form.elements = Object.fromEntries(['name', 'intentions', 'description', 'icon'].map(name => [name, new Element()]));
   form.reset = () => Object.values(form.elements).forEach(input => { input.value = ''; });
@@ -116,7 +123,18 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed } = {}) 
     async click(action, habitId) {
       const button = new Element();
       button.dataset = { action, habitId };
+      if (action === 'toggle') {
+        const tag = [...document.querySelector('#view-content').innerHTML.matchAll(/<button\b[^>]*>/g)]
+          .map(match => match[0])
+          .find(tag => tag.includes('data-action="toggle"') && tag.includes(`data-habit-id="${habitId}"`));
+        const pressed = tag?.match(/aria-pressed="([^"]*)"/)?.[1];
+        if (pressed !== undefined) button.setAttribute('aria-pressed', pressed);
+      }
       await document.querySelector('#view-content').fire('click', { target: { closest: () => button } });
+    },
+    async navigate(view) {
+      await views.find(button => button.dataset.view === view).fire('click');
+      await settle();
     },
     async submit(name = 'Ler') {
       form.elements.name.value = name;

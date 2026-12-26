@@ -23,6 +23,12 @@ envio duplicado, recuperação após falha de armazenamento, avisos de falta,
 períodos de pausa e arquivo, dados antigos, check-ins, sequência, exclusão
 e preservação dos dados na fila de sincronização.
 
+`usability.test.mjs` cobre toques repetidos, atualização entre abas no mesmo
+dia, cliques antes da atualização da tela, histórico com mais de 30 dias,
+rascunhos abertos durante um salvamento anterior, erro de leitura após uma
+gravação bem-sucedida e edição de um hábito excluído em outra aba.
+O DOM mínimo simula os eventos de navegação e os atributos dos botões renderizados.
+
 Siga `AGENTS.MD`: para cada problema, adicione um teste que o reproduza,
 execute e confirme a falha antes de corrigir. Depois execute `npm test`.
 

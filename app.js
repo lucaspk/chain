@@ -41,7 +41,10 @@ let editingHabitId = null;
 let savingHabit = false;
 let renderedDate = null;
 let dayRefreshTimeout;
+let historyLimit = 30;
+let dialogSession = 0;
 const expandedHabitIds = new Set();
+const pendingHabitIds = new Set();
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -199,15 +202,16 @@ function renderHistory(state) {
     return;
   }
 
-  const entries = [...byDate.entries()].sort(([a], [b]) => b.localeCompare(a)).slice(0, 30);
-  content.innerHTML = `<div class="history-list">${entries.map(([date, names]) => `
+  const entries = [...byDate.entries()].sort(([a], [b]) => b.localeCompare(a));
+  content.innerHTML = `<div class="history-list">${entries.slice(0, historyLimit).map(([date, names]) => `
     <article class="history-day">
       <div>
         <h2 class="history-date">${escapeHtml(dateLabel(dateFromKey(date)))}</h2>
         <p class="history-summary">${names.length} ${names.length === 1 ? "hábito concluído" : "hábitos concluídos"}</p>
       </div>
       <div class="history-items">${names.map((name) => `<span class="history-chip">✓ ${escapeHtml(name)}</span>`).join("")}</div>
-    </article>`).join("")}</div>`;
+    </article>`).join("")}</div>
+    ${entries.length > historyLimit ? '<button class="button button-quiet" data-action="history-more" type="button">Mostrar mais dias</button>' : ""}`;
 }
 
 function renderArchive(state) {
@@ -255,12 +259,12 @@ function scheduleDayRefresh() {
   const now = new Date();
   const nextDay = new Date(now);
   nextDay.setHours(24, 0, 0, 0);
-  dayRefreshTimeout = window.setTimeout(refreshForNewDay, nextDay - now);
+  dayRefreshTimeout = window.setTimeout(refreshView, nextDay - now);
 }
 
-async function refreshForNewDay() {
+async function refreshView(force = false) {
   try {
-    if (renderedDate !== localDateKey()) await render();
+    if (force || renderedDate !== localDateKey()) await render();
   } catch (error) {
     console.error("Não foi possível atualizar o dia.", error);
     showToast("Não foi possível atualizar. Tente novamente.");
@@ -269,9 +273,9 @@ async function refreshForNewDay() {
   }
 }
 
-window.addEventListener("focus", refreshForNewDay);
+window.addEventListener("focus", () => refreshView(true));
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") return refreshForNewDay();
+  if (document.visibilityState === "visible") return refreshView(true);
 });
 
 function showToast(message) {
@@ -282,7 +286,9 @@ function showToast(message) {
 }
 
 function openDialog() {
+  dialogSession += 1;
   form.reset();
+  setFormMessage("");
   editingHabitId = null;
   document.querySelector("#dialog-title").textContent = "Novo hábito";
   document.querySelector("#habit-management-actions").hidden = true;
@@ -293,6 +299,8 @@ function openDialog() {
 }
 
 function openEditDialog(habit) {
+  dialogSession += 1;
+  setFormMessage("");
   editingHabitId = habit.id;
   form.elements.name.value = habit.name;
   form.elements.intentions.value = habit.intentions ?? "";
@@ -307,6 +315,22 @@ function openEditDialog(habit) {
   dialog.showModal();
 }
 
+function setFormMessage(message) {
+  const status = document.querySelector("#habit-form-message");
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+function invalidateDialogSession() {
+  dialogSession += 1;
+  editingHabitId = null;
+}
+
+function closeHabitDialog() {
+  invalidateDialogSession();
+  dialog.close();
+}
+
 document.querySelectorAll("[data-view]").forEach((button) => {
   button.addEventListener("click", () => {
     currentView = button.dataset.view;
@@ -316,8 +340,9 @@ document.querySelectorAll("[data-view]").forEach((button) => {
 
 document.querySelector("#new-habit-button").addEventListener("click", openDialog);
 document.querySelector("#mobile-new-habit-button").addEventListener("click", openDialog);
-document.querySelector("#close-dialog").addEventListener("click", () => dialog.close());
-document.querySelector("#cancel-dialog").addEventListener("click", () => dialog.close());
+document.querySelector("#close-dialog").addEventListener("click", closeHabitDialog);
+document.querySelector("#cancel-dialog").addEventListener("click", closeHabitDialog);
+dialog.addEventListener("cancel", invalidateDialogSession);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -335,22 +360,33 @@ form.addEventListener("submit", async (event) => {
   }
   const wasEditing = Boolean(editingHabitId);
   const habitId = editingHabitId;
+  const session = dialogSession;
   const submitButton = form.querySelector('[type="submit"]');
+  let persisted = false;
   savingHabit = true;
   submitButton.disabled = true;
+  setFormMessage("");
   try {
     if (habitId) await updateHabit(habitId, habit);
     else await addHabit(habit);
+    persisted = true;
+    requestBackgroundSync();
     if (habitId) expandedHabitIds.delete(habitId);
-    dialog.close();
-    editingHabitId = null;
-    currentView = "today";
+    if (session === dialogSession) {
+      closeHabitDialog();
+      currentView = "today";
+    }
     await render();
     showToast(wasEditing ? "Hábito atualizado." : "Hábito salvo.");
-    requestBackgroundSync();
   } catch (error) {
-    console.error("Não foi possível salvar o hábito localmente.", error);
-    showToast("Não foi possível salvar. Tente novamente.");
+    console.error("Não foi possível concluir o salvamento e atualizar a tela.", error);
+    const message = persisted
+      ? `${wasEditing ? "Hábito atualizado" : "Hábito salvo"}, mas não foi possível atualizar a tela. Reabra a aba.`
+      : error.code === "HABIT_NOT_FOUND"
+        ? error.message
+        : "Não foi possível salvar. Tente novamente.";
+    if (session === dialogSession) setFormMessage(message);
+    showToast(message);
   } finally {
     savingHabit = false;
     submitButton.disabled = false;
@@ -362,6 +398,11 @@ content.addEventListener("click", async (event) => {
   if (!button) return;
   if (button.dataset.action === "new-habit") {
     openDialog();
+    return;
+  }
+  if (button.dataset.action === "history-more") {
+    historyLimit += 30;
+    await refreshView(true);
     return;
   }
   if (button.dataset.action === "actions") {
@@ -383,6 +424,9 @@ content.addEventListener("click", async (event) => {
     }
     return;
   }
+  if (pendingHabitIds.has(habitId)) return;
+  pendingHabitIds.add(habitId);
+  button.disabled = true;
   try {
     if (button.dataset.action === "pause") {
       const state = await getAppState();
@@ -404,7 +448,7 @@ content.addEventListener("click", async (event) => {
         showToast("O dia mudou. Confira o hábito e marque novamente.");
         return;
       }
-      const completed = await toggleTodayCheckIn(habitId);
+      const completed = await toggleTodayCheckIn(habitId, button.getAttribute("aria-pressed") !== "true");
       showToast(completed ? "Mais um dia concluído!" : "Conclusão de hoje desfeita.");
     }
     await render();
@@ -412,6 +456,9 @@ content.addEventListener("click", async (event) => {
   } catch (error) {
     console.error("Não foi possível atualizar os dados locais.", error);
     showToast("Não foi possível atualizar. Tente novamente.");
+  } finally {
+    pendingHabitIds.delete(habitId);
+    button.disabled = false;
   }
 });
 
