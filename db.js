@@ -71,6 +71,60 @@ function queueOperation(state, type, payload) {
   });
 }
 
+export async function prepareSyncQueue() {
+  await updateAppState((state) => {
+    if (state.syncInitialized) return;
+    for (const habit of state.habits) {
+      if (!state.pendingOperations.some((operation) =>
+        operation.type.startsWith("habit.") && operation.payload.id === habit.id)) {
+        queueOperation(state, "habit.create", habit);
+      }
+    }
+    for (const item of state.checkIns) {
+      if (!state.pendingOperations.some((operation) =>
+        operation.type.startsWith("checkIn.") && operation.payload.habitId === item.habitId && operation.payload.date === item.date)) {
+        queueOperation(state, "checkIn.create", { habitId: item.habitId, date: item.date });
+      }
+    }
+    state.syncInitialized = true;
+  });
+}
+
+export async function acknowledgeOperation(operationId) {
+  await updateAppState((state) => {
+    state.pendingOperations = state.pendingOperations.filter((operation) => operation.id !== operationId);
+  });
+}
+
+export async function mergeRemoteState(snapshot) {
+  await updateAppState((state) => {
+    const habits = new Map(snapshot.habits.map((habit) => [habit.id, habit]));
+    const checkIns = new Map(snapshot.checkIns.map((item) => [`${item.habitId}:${item.date}`, item]));
+    // The user can keep editing locally while a server read is in flight.
+    for (const operation of state.pendingOperations) {
+      const payload = operation.payload;
+      if (operation.type.startsWith("habit.")) {
+        const current = state.habits.find((habit) => habit.id === payload.id);
+        if (current) habits.set(current.id, current);
+        else habits.delete(payload.id);
+      } else if (operation.type.startsWith("checkIn.")) {
+        const key = `${payload.habitId}:${payload.date}`;
+        const current = state.checkIns.find((item) => item.habitId === payload.habitId && item.date === payload.date);
+        if (current) checkIns.set(key, current);
+        else checkIns.delete(key);
+      }
+    }
+    state.habits = [...habits.values()];
+    state.checkIns = [...checkIns.values()].filter((item) => habits.has(item.habitId));
+  });
+}
+
+export async function markSyncComplete() {
+  await updateAppState((state) => {
+    if (!state.pendingOperations.length) state.lastSyncedAt = new Date().toISOString();
+  });
+}
+
 export async function addHabit(fields) {
   const habit = {
     id: crypto.randomUUID(),

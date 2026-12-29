@@ -1,4 +1,4 @@
-const CACHE_NAME = "chain-shell-v20";
+const CACHE_NAME = "chain-shell-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const APP_SHELL = [
   "./firebase-auth.js",
   "./vendor/firebase-auth.js",
   "./firebase-sync.js",
+  "./firestore-store.js",
   "./manifest.webmanifest",
   "./icon.svg",
 ];
@@ -43,7 +44,6 @@ self.addEventListener("sync", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) client.postMessage({ type: "CHAIN_SYNC_PENDING" });
-      // Firebase sync will be implemented after project credentials and auth rules are configured.
     }),
   );
 });

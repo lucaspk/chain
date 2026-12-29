@@ -12,8 +12,9 @@ npx serve .
 
 Abra o endereço informado no navegador e entre com Google. Só a conta
 `lucassdyas9@gmail.com`, com e-mail verificado, pode usar o app.
-Os dados continuam sendo salvos no banco local; a sincronização com o Firestore
-ainda não foi implementada.
+Os dados são salvos imediatamente no banco local e enviados em background
+ao Firestore. O indicador na tela distingue dados locais de dados confirmados
+na nuvem.
 
 ## Modelo de dados
 
@@ -21,14 +22,15 @@ ainda não foi implementada.
 - **Check-in:** conclusão diária separada do hábito, para que o registro de atividade não acrescente campos ao modelo do hábito.
 - Toque no nome do hábito para abrir as ações: editar, pausar/retomar ou arquivar. Hábitos pausados ficam no final e não podem receber check-ins; hábitos arquivados podem ser restaurados.
 - A exclusão de um hábito e de seus check-ins pede confirmação.
-- Alterações locais aguardam a sincronização futura com Firebase. O login já está integrado.
+- Alterações locais entram em uma fila persistente e são enviadas ao Firestore após o login.
 
 ## Firebase e acesso
 
 O projeto `chain-90b8d` está configurado em `firebase-config.js`. Esse arquivo
 contém a configuração pública do app web, sem credenciais de serviço.
-O SDK de autenticação está empacotado em `vendor/firebase-auth.js` e incluído
-no cache da PWA. Ao atualizar o SDK ou sua entrada em `scripts/`, execute:
+O SDK de autenticação e Firestore Lite está empacotado em
+`vendor/firebase-auth.js` e incluído no cache da PWA. Ao atualizar o SDK ou
+sua entrada em `scripts/`, execute:
 
 ```sh
 npm ci
@@ -47,8 +49,8 @@ inclua `localhost` se ele ainda não estiver na lista.
 As regras de `firestore.rules` permitem acesso apenas a `users/{uid}/...`,
 quando o UID corresponde ao usuário autenticado, o e-mail é exatamente
 `lucassdyas9@gmail.com`, está verificado e o token foi emitido por login
-`google.com`. Os demais caminhos permanecem bloqueados. A futura sincronização
-deve usar `users/{uid}/habits/{habitId}` e `users/{uid}/checkIns/{checkInId}`.
+`google.com`. Os demais caminhos permanecem bloqueados. A sincronização usa
+`users/{uid}/habits/{habitId}` e `users/{uid}/checkIns/{habitId}_{YYYY-MM-DD}`.
 
 Para validar e publicar as regras:
 
@@ -69,11 +71,57 @@ funções de bloqueio (`beforeCreate`/`beforeSignIn`). Essas funções não est�
 implementadas neste projeto. A interface recusa outras contas e o Firestore
 nega acesso a elas quando estas regras estão publicadas.
 
-## Pendências de sincronização
+## Sincronização e persistência
 
-- Implementar `syncPendingChanges()` em `firebase-sync.js`, com reenvio idempotente e limpeza da fila somente após confirmação do servidor.
-- Integrar o aviso `CHAIN_SYNC_PENDING` do service worker e sincronizar também na abertura do app e ao voltar a ficar online.
-- Receber alterações da nuvem, resolver conflitos entre dispositivos e definir a validação dos campos de hábitos e check-ins nas regras.
+Cada hábito é um documento. Cada check-in diário é outro documento, com
+`habitId`, `date` (dia local), `completed`, `createdAt` e `updatedAt`
+(timestamp do servidor). Marcar grava `completed: true`; desmarcar grava
+`completed: false` no mesmo ID. Reenviar a operação não duplica documentos.
+
+As ações primeiro atualizam o IndexedDB e a fila local na mesma transação.
+A fila é processada em ordem e cada operação só sai após o Firestore confirmar
+a gravação. Falhas mantêm a operação pendente, com novas tentativas automáticas
+de 2 até 60 segundos enquanto o app está ativo. Os registros locais anteriores
+à integração também são incluídos no primeiro envio, se necessário.
+
+O envio começa após cada alteração. Ao entrar, voltar à tela ou recuperar
+a conexão, o app envia pendências e recupera os hábitos e conclusões da nuvem.
+As alterações feitas durante essa leitura permanecem na fila e são preservadas.
+Um dispositivo com cache vazio consegue recuperar os dados do Firestore.
+O uso previsto é de um dispositivo ativo por vez.
+
+A interface só informa **Tudo salvo no Firestore** após a confirmação do
+servidor e a verificação de que a fila está vazia. Quando offline ou diante
+de erro, informa que os dados permanecem no dispositivo e oferece nova
+tentativa. O funcionamento não depende da API Background Sync: os gatilhos
+de abertura, foco, conexão e tentativa manual também fazem o envio.
+Se o iPhone suspender ou fechar o app antes de terminar, a fila fica no
+IndexedDB e é retomada quando o app voltar a executar com uma sessão válida.
+
+Uma alteração normal envia apenas as operações pendentes, sem baixar todo
+o histórico novamente. As leituras de recuperação buscam os hábitos e os
+check-ins com `completed: true`. O cache local mantém esses registros para
+calcular a sequência completa, inclusive quando ela ultrapassa a corrente
+visível na tela.
+
+Excluir um hábito remove seus check-ins em lotes de até 400 documentos.
+Um marcador temporário impede que uma exclusão interrompida reapareça como
+hábito ativo; a fila só confirma a operação depois da limpeza completa.
+
+### Verificar no iPhone
+
+1. Entre, crie um hábito e marque sua conclusão.
+2. Aguarde **Tudo salvo no Firestore** e confira os documentos em
+   `users/{uid}/habits` e `users/{uid}/checkIns` no console Firebase.
+3. Desconecte a rede, altere um hábito e confira a indicação de gravação local.
+4. Restaure a rede ou volte ao app; ele deve enviar a fila e confirmar o envio.
+
+Os testes automatizados fazem esse fluxo com o SDK real no emulador, incluindo
+leitura independente e recuperação em um banco local vazio. Não usam sua
+sessão Google nem gravam dados de teste no projeto de produção.
+
+Validação detalhada dos campos nas regras e edição concorrente de vários
+dispositivos não fazem parte desta implementação.
 
 
 # TODO

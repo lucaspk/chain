@@ -4,6 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 
 const appSource = await readFile(new URL('../app.js', import.meta.url), 'utf8');
 const dbSource = await readFile(new URL('../db.js', import.meta.url), 'utf8');
+const syncSource = await readFile(new URL('../firebase-sync.js', import.meta.url), 'utf8');
 
 class Element {
   listeners = new Map();
@@ -30,6 +31,9 @@ class Element {
   async fire(type, event = {}) {
     await Promise.all((this.listeners.get(type) ?? []).map(listener => listener(event)));
   }
+  removeEventListener(type, listener) {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter(item => item !== listener));
+  }
   querySelector(selector) {
     if (!this.children.has(selector)) this.children.set(selector, new Element());
     return this.children.get(selector);
@@ -43,7 +47,7 @@ class Element {
   close() { this.open = false; }
 }
 
-export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, authUser = { uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] } } = {}) {
+export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, remoteStore, authUser = { uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] } } = {}) {
   let instant = new Date(now).getTime();
   class ClockDate extends Date {
     constructor(...args) { super(...(args.length ? args : [instant])); }
@@ -92,9 +96,31 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, authUse
   await dbModule.evaluate();
   const db = dbModule.namespace;
   if (seed) await seed(db, indexedDB);
-  const syncModule = new vm.SyntheticModule(['requestBackgroundSync'], function () {
-    this.setExport('requestBackgroundSync', () => {});
-  }, { context });
+  let syncListener;
+  const syncCalls = { starts: 0, stops: 0, requests: 0, manual: 0 };
+  let syncModule;
+  if (remoteStore) {
+    const adapter = new vm.SyntheticModule(['createFirestoreStore'], function () {
+      this.setExport('createFirestoreStore', async () => remoteStore);
+    }, { context });
+    syncModule = new vm.SourceTextModule(syncSource, { context });
+    await syncModule.link(specifier => {
+      if (specifier === './db.js') return dbModule;
+      if (specifier === './firestore-store.js') return adapter;
+      throw new Error(`Unexpected sync import: ${specifier}`);
+    });
+  } else {
+    syncModule = new vm.SyntheticModule(['requestBackgroundSync', 'startSync', 'stopSync', 'syncPendingChanges'], function () {
+      this.setExport('requestBackgroundSync', () => { syncCalls.requests++; });
+      this.setExport('startSync', listener => {
+        syncCalls.starts++;
+        syncListener = listener;
+        return listener({ phase: 'synced', pendingCount: 0 });
+      });
+      this.setExport('stopSync', () => { syncCalls.stops++; syncListener = null; });
+      this.setExport('syncPendingChanges', () => { syncCalls.manual++; });
+    }, { context });
+  }
   let sessionListener;
   const emitSession = async (user, message = '') => {
     const allowed = user?.email === 'lucassdyas9@gmail.com' && user.emailVerified === true
@@ -123,7 +149,9 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, authUse
   };
   await settle();
   return {
-    db, document, window, form, settle, emitSession,
+    db, document, window, form, settle, emitSession, syncCalls,
+    emitSyncStatus: async status => syncListener?.(status),
+    flushSync: options => syncModule.namespace.syncPendingChanges(options),
     failNextOpen() { failNextOpen = true; },
     get html() { return document.querySelector('#view-content').innerHTML; },
     setNow(value) { instant = new Date(value).getTime(); },

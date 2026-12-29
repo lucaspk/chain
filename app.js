@@ -1,5 +1,5 @@
 import { addHabit, archiveHabit, getAppState, removeHabit, restoreArchivedHabit, toggleHabitPaused, toggleTodayCheckIn, updateHabit } from "./db.js";
-import { requestBackgroundSync } from "./firebase-sync.js";
+import { requestBackgroundSync, startSync, stopSync, syncPendingChanges } from "./firebase-sync.js";
 import { observeSession, signInWithGoogle, signOutAccount } from "./firebase-auth.js";
 
 const colorsByIcon = new Map([
@@ -463,8 +463,8 @@ content.addEventListener("click", async (event) => {
       const completed = await toggleTodayCheckIn(habitId, button.getAttribute("aria-pressed") !== "true");
       showToast(completed ? "Mais um dia concluído!" : "Conclusão de hoje desfeita.");
     }
-    await render();
     requestBackgroundSync();
+    await render();
   } catch (error) {
     console.error("Não foi possível atualizar os dados locais.", error);
     showToast("Não foi possível atualizar. Tente novamente.");
@@ -482,11 +482,11 @@ document.querySelector("#pause-habit-button").addEventListener("click", async ()
     const habit = state.habits.find((item) => item.id === editingHabitId);
     if (!habit) return;
     await toggleHabitPaused(editingHabitId);
+    requestBackgroundSync();
     dialog.close();
     editingHabitId = null;
     await render();
     showToast(habit.paused ? "Hábito retomado." : "Hábito pausado.");
-    requestBackgroundSync();
   } catch (error) {
     console.error("Não foi possível pausar o hábito.", error);
     showToast("Não foi possível atualizar. Tente novamente.");
@@ -501,12 +501,12 @@ document.querySelector("#delete-habit-button").addEventListener("click", async (
     const habit = state.habits.find((item) => item.id === editingHabitId);
     if (!habit || !window.confirm(`Excluir o hábito “${habit.name}” e seus check-ins?`)) return;
     await removeHabit(editingHabitId);
+    requestBackgroundSync();
     expandedHabitIds.delete(editingHabitId);
     dialog.close();
     editingHabitId = null;
     await render();
     showToast("Hábito excluído.");
-    requestBackgroundSync();
   } catch (error) {
     console.error("Não foi possível excluir o hábito.", error);
     showToast("Não foi possível excluir. Tente novamente.");
@@ -543,6 +543,7 @@ if ("serviceWorker" in navigator) {
 
 function lockApp(message = "Entre com sua conta Google para continuar.") {
   authorized = false;
+  stopSync();
   document.querySelector("#app-shell").hidden = true;
   document.querySelector("#auth-screen").hidden = false;
   document.querySelector("#auth-message").textContent = message;
@@ -578,8 +579,34 @@ async function startAuthentication() {
       console.error("Não foi possível carregar os dados locais.", error);
       content.innerHTML = emptyState("Não foi possível abrir seus hábitos", "Tente novamente.");
     }
+    startSync(showSyncStatus);
   }, showAuthError);
 }
+
+async function showSyncStatus(status) {
+  if (!authorized) return;
+  const text = document.querySelector("#sync-status");
+  const retry = document.querySelector("#sync-retry");
+  retry.hidden = status.phase !== "error" && status.phase !== "offline";
+  if (status.phase === "synced") {
+    text.textContent = "Tudo salvo no Firestore.";
+    try { await render(); } catch (error) { console.error("Não foi possível atualizar a tela após sincronizar.", error); }
+  } else if (status.phase === "syncing") {
+    text.textContent = "Sincronizando com o Firestore…";
+  } else if (status.phase === "offline") {
+    text.textContent = status.pendingCount
+      ? "Salvo neste dispositivo. Aguardando conexão para enviar."
+      : "Sem conexão. Usando os dados deste dispositivo.";
+  } else {
+    text.textContent = status.pendingCount
+      ? "Salvo neste dispositivo. Não foi possível enviar ao Firestore."
+      : "Não foi possível atualizar os dados do Firestore.";
+  }
+}
+
+document.querySelector("#sync-retry").addEventListener("click", () => {
+  if (authorized) return syncPendingChanges();
+});
 
 document.querySelector("#login-button").addEventListener("click", async () => {
   if (loginPending) return;

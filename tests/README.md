@@ -10,7 +10,9 @@ npm test
 Os testes usam o executor nativo do Node, o relógio controlado e um DOM mínimo
 em `browser.mjs`. Os módulos reais `app.js` e `db.js` são carregados sem
 reescrever seu código; o IndexedDB é fornecido por `fake-indexeddb`.
-Cada teste recebe um banco isolado. A sincronização em background é simulada.
+Cada teste recebe um banco isolado. Nos testes de interface comuns, o serviço
+de sincronização é simulado; os testes específicos também exercitam os módulos
+reais de sincronização.
 Não há teste de interface em navegador real nesta suíte.
 
 `auth.test.mjs` testa a configuração e o serviço de autenticação com um SDK
@@ -29,6 +31,18 @@ A suíte em `tests/firebase/` valida as regras com tokens simulados. Testa
 leitura, consultas, criação, edição e exclusão da conta permitida e nega
 acesso sem sessão, com outro e-mail, e-mail não verificado, outro provedor,
 outro UID ou fora do namespace permitido. Não usa credenciais de produção.
+
+`sync.integration.test.mjs` usa o SDK real Firestore Lite e o emulador com as
+regras publicáveis do projeto. Verifica os documentos por outro cliente,
+recupera um cache local vazio, persiste desmarcações, simula perda de confirmação,
+retoma a remoção de 475 check-ins após falha parcial e valida o fluxo completo
+app → fila local → Firestore → novo cache. O projeto usado é sempre `demo-chain`.
+
+`sync.test.mjs` verifica ordem, confirmação antes de remover itens da fila,
+migração de dados antigos, recuperação e preservação de alterações feitas
+durante o envio. `sync-controller.test.mjs` cobre falta de rede, retentativas,
+foco, conexão, service worker e logout. `sync-ui.test.mjs` testa o indicador
+de gravação local versus confirmação no Firestore e a tentativa manual.
 
 O fuso é fixado em `America/Fortaleza` para verificar viradas de dia e a
 diferença entre datas locais e UTC. A opção `--experimental-vm-modules`
