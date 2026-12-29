@@ -15,6 +15,12 @@ de sincronização é simulado; os testes específicos também exercitam os mód
 reais de sincronização.
 Não há teste de interface em navegador real nesta suíte.
 
+`firebase-build.test.mjs` reconstrói o SDK em uma pasta temporária e compara
+com o arquivo versionado, sem alterar o bundle usado pelo app. Rode `npm ci`
+antes de gerar o bundle: o postinstall do Firebase pode alterar comentários
+de licença das dependências, e o arquivo precisa corresponder à instalação
+limpa usada pelo CI.
+
 `auth.test.mjs` testa a configuração e o serviço de autenticação com um SDK
 simulado. `auth-gate.test.mjs` testa a interface bloqueada sem sessão, a recusa
 de outra conta, login e logout sem apagar os dados locais. Nos demais testes
