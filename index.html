@@ -15,7 +15,12 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <div class="app-shell">
+    <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+      <h1 id="auth-title">chain</h1>
+      <p id="auth-message" role="status">Verificando acesso…</p>
+      <button class="button button-primary" id="login-button" type="button" disabled>Entrar com Google</button>
+    </section>
+    <div class="app-shell" id="app-shell" hidden>
       <aside class="sidebar" aria-label="Navegação principal">
         <div class="sidebar-top">
           <a class="brand" href="#" aria-label="chain, início">
@@ -25,6 +30,7 @@
             <span>chain</span>
           </a>
           <div class="mobile-sidebar-actions">
+            <button class="sign-out-button" id="logout-button" type="button">Sair</button>
             <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Ativar tema escuro" title="Ativar tema escuro">
               <span aria-hidden="true">☾</span>
             </button>

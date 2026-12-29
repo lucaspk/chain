@@ -13,6 +13,23 @@ reescrever seu código; o IndexedDB é fornecido por `fake-indexeddb`.
 Cada teste recebe um banco isolado. A sincronização em background é simulada.
 Não há teste de interface em navegador real nesta suíte.
 
+`auth.test.mjs` testa a configuração e o serviço de autenticação com um SDK
+simulado. `auth-gate.test.mjs` testa a interface bloqueada sem sessão, a recusa
+de outra conta, login e logout sem apagar os dados locais. Nos demais testes
+de hábitos, a sessão simulada corresponde à conta autorizada.
+
+Para testar as regras reais do Firestore no emulador, instale Java 25 ou
+superior e execute:
+
+```sh
+npm run test:rules
+```
+
+A suíte em `tests/firebase/` valida as regras com tokens simulados. Testa
+leitura, consultas, criação, edição e exclusão da conta permitida e nega
+acesso sem sessão, com outro e-mail, e-mail não verificado, outro provedor,
+outro UID ou fora do namespace permitido. Não usa credenciais de produção.
+
 O fuso é fixado em `America/Fortaleza` para verificar viradas de dia e a
 diferença entre datas locais e UTC. A opção `--experimental-vm-modules`
 permite carregar os módulos do navegador num contexto isolado e pode emitir

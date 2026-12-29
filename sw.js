@@ -1,4 +1,4 @@
-const CACHE_NAME = "chain-shell-v19";
+const CACHE_NAME = "chain-shell-v20";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,6 +6,8 @@ const APP_SHELL = [
   "./app.js",
   "./db.js",
   "./firebase-config.js",
+  "./firebase-auth.js",
+  "./vendor/firebase-auth.js",
   "./firebase-sync.js",
   "./manifest.webmanifest",
   "./icon.svg",

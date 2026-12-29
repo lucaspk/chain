@@ -10,7 +10,10 @@ Sirva esta pasta por um servidor HTTP local (service workers não funcionam em `
 npx serve .
 ```
 
-Abra o endereço informado no navegador. Os dados são salvos primeiro no banco de dados local.
+Abra o endereço informado no navegador e entre com Google. Só a conta
+`lucassdyas9@gmail.com`, com e-mail verificado, pode usar o app.
+Os dados continuam sendo salvos no banco local; a sincronização com o Firestore
+ainda não foi implementada.
 
 ## Modelo de dados
 
@@ -18,16 +21,59 @@ Abra o endereço informado no navegador. Os dados são salvos primeiro no banco 
 - **Check-in:** conclusão diária separada do hábito, para que o registro de atividade não acrescente campos ao modelo do hábito.
 - Toque no nome do hábito para abrir as ações: editar, pausar/retomar ou arquivar. Hábitos pausados ficam no final e não podem receber check-ins; hábitos arquivados podem ser restaurados.
 - A exclusão de um hábito e de seus check-ins pede confirmação.
-- Alterações locais aguardam a sincronização futura com Firebase. A integração ainda não foi implementada.
+- Alterações locais aguardam a sincronização futura com Firebase. O login já está integrado.
 
-## Débito técnico — Firebase e autenticação
+## Firebase e acesso
 
-- Criar o projeto Firebase e configurar as credenciais em `firebase-config.js` (sem versionar segredos ou credenciais privadas; as chaves de configuração web do Firebase devem ser protegidas também por Authentication e Security Rules).
-- Implementar Firebase Authentication com login social do Google e persistência/renovação da sessão.
-- Implementar `syncPendingChanges()` em `firebase-sync.js`, incluindo sincronização em background da fila local, reenvio seguro/idempotente e atualização/limpeza da fila somente após confirmação do servidor.
-- Definir o formato dos documentos de hábitos e check-ins no Firestore e manter a gravação local antes da sincronização quando a conexão estiver indisponível.
-- Publicar e testar Firestore Security Rules: exigir usuário autenticado, provedor Google e `request.auth.token.email == "lucassdyas9@gmail.com"` (e `email_verified == true`); negar por padrão todas as outras leituras e gravações. Validar também as regras com o Firebase Emulator antes de publicar.
-- A restrição do e-mail deve ser aplicada nas Security Rules, não apenas na interface: login Google sozinho não autoriza usuários e esconder ações no cliente não é controle de acesso.
+O projeto `chain-90b8d` está configurado em `firebase-config.js`. Esse arquivo
+contém a configuração pública do app web, sem credenciais de serviço.
+O SDK de autenticação está empacotado em `vendor/firebase-auth.js` e incluído
+no cache da PWA. Ao atualizar o SDK ou sua entrada em `scripts/`, execute:
+
+```sh
+npm ci
+npm run build:firebase
+```
+
+O login usa Google e a persistência local padrão do Firebase Auth. O app só
+exibe e permite alterar hábitos após confirmar uma sessão autorizada. Contas
+diferentes são desconectadas. Sair esconde os dados e fecha formulários, sem
+apagar os hábitos existentes neste navegador. Fazer um novo login requer rede.
+
+No console Firebase, mantenha Google habilitado em Authentication e adicione
+o domínio do site à lista de domínios autorizados. Para desenvolvimento,
+inclua `localhost` se ele ainda não estiver na lista.
+
+As regras de `firestore.rules` permitem acesso apenas a `users/{uid}/...`,
+quando o UID corresponde ao usuário autenticado, o e-mail é exatamente
+`lucassdyas9@gmail.com`, está verificado e o token foi emitido por login
+`google.com`. Os demais caminhos permanecem bloqueados. A futura sincronização
+deve usar `users/{uid}/habits/{habitId}` e `users/{uid}/checkIns/{checkInId}`.
+
+Para validar e publicar as regras:
+
+```sh
+npm run test:rules
+npx firebase login
+npx firebase deploy --only firestore:rules --project chain-90b8d
+```
+
+Os testes usam exclusivamente o emulador com o projeto fictício `demo-chain`.
+Commit e push não publicam as regras do Firestore. Alternativamente, copie
+`firestore.rules` para Firestore Database → Rules no console e publique.
+
+As regras protegem o banco; não impedem a criação de uma identidade no Firebase
+Authentication. Para impedir a própria autenticação no servidor antes da
+emissão do token, é necessário habilitar Identity Platform e configurar
+funções de bloqueio (`beforeCreate`/`beforeSignIn`). Essas funções não estão
+implementadas neste projeto. A interface recusa outras contas e o Firestore
+nega acesso a elas quando estas regras estão publicadas.
+
+## Pendências de sincronização
+
+- Implementar `syncPendingChanges()` em `firebase-sync.js`, com reenvio idempotente e limpeza da fila somente após confirmação do servidor.
+- Integrar o aviso `CHAIN_SYNC_PENDING` do service worker e sincronizar também na abertura do app e ao voltar a ficar online.
+- Receber alterações da nuvem, resolver conflitos entre dispositivos e definir a validação dos campos de hábitos e check-ins nas regras.
 
 
 # TODO

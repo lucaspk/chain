@@ -43,7 +43,7 @@ class Element {
   close() { this.open = false; }
 }
 
-export async function browser({ now = '2026-12-26T12:00:00-03:00', seed } = {}) {
+export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, authUser = { uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] } } = {}) {
   let instant = new Date(now).getTime();
   class ClockDate extends Date {
     constructor(...args) { super(...(args.length ? args : [instant])); }
@@ -95,10 +95,26 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed } = {}) 
   const syncModule = new vm.SyntheticModule(['requestBackgroundSync'], function () {
     this.setExport('requestBackgroundSync', () => {});
   }, { context });
+  let sessionListener;
+  const emitSession = async (user, message = '') => {
+    const allowed = user?.email === 'lucassdyas9@gmail.com' && user.emailVerified === true
+      && user.providerData?.some(provider => provider.providerId === 'google.com');
+    await sessionListener?.(allowed ? user : null, message || (user && !allowed ? 'Conta não autorizada.' : ''));
+  };
+  const authModule = new vm.SyntheticModule(['observeSession', 'signInWithGoogle', 'signOutAccount'], function () {
+    this.setExport('observeSession', async listener => {
+      sessionListener = listener;
+      await emitSession(authUser);
+      return () => { sessionListener = null; };
+    });
+    this.setExport('signInWithGoogle', async () => emitSession({ uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] }));
+    this.setExport('signOutAccount', async () => emitSession(null));
+  }, { context });
   const appModule = new vm.SourceTextModule(appSource, { context, identifier: 'app.js' });
   await appModule.link(specifier => {
     if (specifier === './db.js') return dbModule;
     if (specifier === './firebase-sync.js') return syncModule;
+    if (specifier === './firebase-auth.js') return authModule;
     throw new Error(`Unexpected import: ${specifier}`);
   });
   await appModule.evaluate();
@@ -107,7 +123,7 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed } = {}) 
   };
   await settle();
   return {
-    db, document, window, form, settle,
+    db, document, window, form, settle, emitSession,
     failNextOpen() { failNextOpen = true; },
     get html() { return document.querySelector('#view-content').innerHTML; },
     setNow(value) { instant = new Date(value).getTime(); },

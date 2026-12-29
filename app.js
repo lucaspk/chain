@@ -1,5 +1,6 @@
 import { addHabit, archiveHabit, getAppState, removeHabit, restoreArchivedHabit, toggleHabitPaused, toggleTodayCheckIn, updateHabit } from "./db.js";
 import { requestBackgroundSync } from "./firebase-sync.js";
+import { observeSession, signInWithGoogle, signOutAccount } from "./firebase-auth.js";
 
 const colorsByIcon = new Map([
   ["💧", "#1E88C8"], ["🏋️", "#E0662B"], ["📚", "#8062D6"], ["🥗", "#1F9D6B"], ["🌙", "#C2528B"],
@@ -43,6 +44,9 @@ let renderedDate = null;
 let dayRefreshTimeout;
 let historyLimit = 30;
 let dialogSession = 0;
+let authorized = false;
+let loginPending = false;
+let stopObservingSession;
 const expandedHabitIds = new Set();
 const pendingHabitIds = new Set();
 
@@ -237,7 +241,9 @@ function renderArchive(state) {
 }
 
 async function render() {
+  if (!authorized) return;
   const state = await getAppState();
+  if (!authorized) return;
   title.textContent = activeViews[currentView];
   subtitle.textContent = currentView === "today"
     ? dateLabel(new Date())
@@ -279,6 +285,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function showToast(message) {
+  if (!authorized) return;
   toast.textContent = message;
   toast.classList.add("is-visible");
   window.clearTimeout(toastTimeout);
@@ -286,6 +293,7 @@ function showToast(message) {
 }
 
 function openDialog() {
+  if (!authorized) return;
   dialogSession += 1;
   form.reset();
   setFormMessage("");
@@ -299,6 +307,7 @@ function openDialog() {
 }
 
 function openEditDialog(habit) {
+  if (!authorized) return;
   dialogSession += 1;
   setFormMessage("");
   editingHabitId = habit.id;
@@ -333,6 +342,7 @@ function closeHabitDialog() {
 
 document.querySelectorAll("[data-view]").forEach((button) => {
   button.addEventListener("click", () => {
+    if (!authorized) return;
     currentView = button.dataset.view;
     render();
   });
@@ -346,6 +356,7 @@ dialog.addEventListener("cancel", invalidateDialogSession);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!authorized) return;
   if (savingHabit) return;
   const values = new FormData(form);
   const habit = {
@@ -394,6 +405,7 @@ form.addEventListener("submit", async (event) => {
 });
 
 content.addEventListener("click", async (event) => {
+  if (!authorized) return;
   const button = event.target.closest("[data-action]");
   if (!button) return;
   if (button.dataset.action === "new-habit") {
@@ -463,6 +475,7 @@ content.addEventListener("click", async (event) => {
 });
 
 document.querySelector("#pause-habit-button").addEventListener("click", async () => {
+  if (!authorized) return;
   if (!editingHabitId) return;
   try {
     const state = await getAppState();
@@ -481,6 +494,7 @@ document.querySelector("#pause-habit-button").addEventListener("click", async ()
 });
 
 document.querySelector("#delete-habit-button").addEventListener("click", async () => {
+  if (!authorized) return;
   if (!editingHabitId) return;
   try {
     const state = await getAppState();
@@ -527,8 +541,74 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-scheduleDayRefresh();
-render().catch((error) => {
-  console.error("Não foi possível carregar os dados locais.", error);
-  content.innerHTML = emptyState("Não foi possível abrir seus hábitos", "Tente novamente.");
+function lockApp(message = "Entre com sua conta Google para continuar.") {
+  authorized = false;
+  document.querySelector("#app-shell").hidden = true;
+  document.querySelector("#auth-screen").hidden = false;
+  document.querySelector("#auth-message").textContent = message;
+  document.querySelector("#login-button").disabled = loginPending;
+  if (dialog.open) closeHabitDialog();
+  content.innerHTML = "";
+  toast.classList.remove("is-visible");
+}
+
+function showAuthError(error) {
+  console.error("Não foi possível confirmar o acesso.", error);
+  const message = error.code === "auth/unauthorized-email"
+    ? error.message
+    : error.code === "auth/popup-closed-by-user"
+      ? "Login cancelado. Entre com sua conta Google para continuar."
+      : "Não foi possível entrar. Confira sua conexão e tente novamente.";
+  lockApp(message);
+}
+
+async function startAuthentication() {
+  if (stopObservingSession) return;
+  stopObservingSession = await observeSession(async (user, message) => {
+    if (!user) {
+      lockApp(message || undefined);
+      return;
+    }
+    authorized = true;
+    document.querySelector("#app-shell").hidden = false;
+    document.querySelector("#auth-screen").hidden = true;
+    try {
+      await render();
+    } catch (error) {
+      console.error("Não foi possível carregar os dados locais.", error);
+      content.innerHTML = emptyState("Não foi possível abrir seus hábitos", "Tente novamente.");
+    }
+  }, showAuthError);
+}
+
+document.querySelector("#login-button").addEventListener("click", async () => {
+  if (loginPending) return;
+  loginPending = true;
+  document.querySelector("#login-button").disabled = true;
+  document.querySelector("#auth-message").textContent = "Aguardando login com Google…";
+  try {
+    await startAuthentication();
+    await signInWithGoogle();
+  } catch (error) {
+    showAuthError(error);
+  } finally {
+    loginPending = false;
+    document.querySelector("#login-button").disabled = false;
+  }
 });
+
+document.querySelector("#logout-button").addEventListener("click", async () => {
+  lockApp("Saindo…");
+  document.querySelector("#login-button").disabled = true;
+  try {
+    await signOutAccount();
+  } catch (error) {
+    console.error("Não foi possível encerrar a sessão.", error);
+    lockApp("Não foi possível sair. Confira sua conexão e tente novamente.");
+  } finally {
+    document.querySelector("#login-button").disabled = false;
+  }
+});
+
+scheduleDayRefresh();
+startAuthentication().catch(showAuthError);
