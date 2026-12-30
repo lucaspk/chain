@@ -555,11 +555,16 @@ function lockApp(message = "Entre com sua conta Google para continuar.") {
 
 function showAuthError(error) {
   console.error("Não foi possível confirmar o acesso.", error);
-  const message = error.code === "auth/unauthorized-email"
-    ? error.message
-    : error.code === "auth/popup-closed-by-user"
-      ? "Login cancelado. Entre com sua conta Google para continuar."
-      : "Não foi possível entrar. Confira sua conexão e tente novamente.";
+  const messages = {
+    "auth/unauthorized-email": "Conta não autorizada. Entre com a conta Google permitida.",
+    "auth/unauthorized-domain": `O domínio ${window.location?.hostname || "deste app"} não está autorizado. Adicione-o no Firebase: Authentication → Configurações → Domínios autorizados.`,
+    "auth/popup-blocked": "O navegador bloqueou a janela de login. Permita pop-ups para este site e tente novamente.",
+    "auth/popup-closed-by-user": "Login cancelado. Entre com sua conta Google para continuar.",
+    "auth/network-request-failed": "Não foi possível conectar ao Google. Confira sua conexão e tente novamente.",
+    "auth/operation-not-allowed": "O login com Google precisa estar habilitado no Firebase Authentication.",
+  };
+  const code = typeof error?.code === "string" && /^auth\/[a-z-]+$/.test(error.code) ? error.code : "";
+  const message = messages[code] || `Não foi possível entrar. Tente novamente.${code ? ` (${code})` : ""}`;
   lockApp(message);
 }
 

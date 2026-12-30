@@ -25,6 +25,9 @@ limpa usada pelo CI.
 simulado. `auth-gate.test.mjs` testa a interface bloqueada sem sessão, a recusa
 de outra conta, login e logout sem apagar os dados locais. Nos demais testes
 de hábitos, a sessão simulada corresponde à conta autorizada.
+As falhas de login também verificam mensagens específicas para domínio não
+autorizado, pop-up bloqueado, provedor desabilitado, falta de conexão e erro
+desconhecido, mantendo os hábitos bloqueados e o botão disponível para repetir.
 
 Para testar as regras reais do Firestore no emulador, instale Java 25 ou
 superior e execute:

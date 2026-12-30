@@ -47,7 +47,7 @@ class Element {
   close() { this.open = false; }
 }
 
-export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, remoteStore, authUser = { uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] } } = {}) {
+export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, remoteStore, signInError, authUser = { uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] } } = {}) {
   let instant = new Date(now).getTime();
   class ClockDate extends Date {
     constructor(...args) { super(...(args.length ? args : [instant])); }
@@ -133,7 +133,10 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, remoteS
       await emitSession(authUser);
       return () => { sessionListener = null; };
     });
-    this.setExport('signInWithGoogle', async () => emitSession({ uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] }));
+    this.setExport('signInWithGoogle', async () => {
+      if (signInError) throw signInError;
+      return emitSession({ uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] });
+    });
     this.setExport('signOutAccount', async () => emitSession(null));
   }, { context });
   const appModule = new vm.SourceTextModule(appSource, { context, identifier: 'app.js' });

@@ -43,8 +43,16 @@ diferentes são desconectadas. Sair esconde os dados e fecha formulários, sem
 apagar os hábitos existentes neste navegador. Fazer um novo login requer rede.
 
 No console Firebase, mantenha Google habilitado em Authentication e adicione
-o domínio do site à lista de domínios autorizados. Para desenvolvimento,
-inclua `localhost` se ele ainda não estiver na lista.
+`lucaspk.github.io` em **Authentication → Configurações → Domínios autorizados**
+para permitir o login em `https://lucaspk.github.io/chain/`. Cadastre somente
+o hostname, sem `https://` nem `/chain/`. Publicar regras do Firestore não
+configura essa lista. Para desenvolvimento, inclua `localhost` se ele ainda
+não estiver na lista. Autorizar o domínio mantém a restrição à conta permitida.
+
+O app distingue domínio não autorizado, pop-up bloqueado, login cancelado,
+provedor desabilitado e falha de conexão. Para outras falhas, exibe o código
+`auth/...` junto da mensagem para facilitar o diagnóstico. Se o navegador
+bloquear a janela do Google, permita pop-ups para o site e tente novamente.
 
 As regras de `firestore.rules` permitem acesso apenas a `users/{uid}/...`,
 quando o UID corresponde ao usuário autenticado, o e-mail é exatamente
