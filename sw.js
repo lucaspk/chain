@@ -1,8 +1,10 @@
-const CACHE_NAME = "chain-shell-v22";
+const CACHE_NAME = "chain-shell-v23";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
+  "./fonts/figtree-latin.woff2",
+  "./fonts/figtree-latin-ext.woff2",
   "./app.js",
   "./db.js",
   "./firebase-config.js",

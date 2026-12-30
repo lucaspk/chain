@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 const appSource = await readFile(new URL('../app.js', import.meta.url), 'utf8');
 const dbSource = await readFile(new URL('../db.js', import.meta.url), 'utf8');
 const syncSource = await readFile(new URL('../firebase-sync.js', import.meta.url), 'utf8');
+const htmlSource = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 
 class Element {
   listeners = new Map();
@@ -47,13 +48,18 @@ class Element {
   close() { this.open = false; }
 }
 
-export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, remoteStore, signInError, authUser = { uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] } } = {}) {
+export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, remoteStore, signInError, cachedSession = null, deferAuth = false, authUser = { uid: 'owner', email: 'lucassdyas9@gmail.com', emailVerified: true, providerData: [{ providerId: 'google.com' }] } } = {}) {
   let instant = new Date(now).getTime();
   class ClockDate extends Date {
     constructor(...args) { super(...(args.length ? args : [instant])); }
     static now() { return instant; }
   }
   const document = new Element();
+  for (const [tag, id] of [...htmlSource.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)].map(match => [match[0], match[1]])) {
+    const element = document.querySelector(`#${id}`);
+    element.hidden = /\shidden(?:\s|>)/.test(tag);
+    element.disabled = /\sdisabled(?:\s|>)/.test(tag);
+  }
   document.body = new Element();
   document.visibilityState = 'visible';
   document.hidden = false;
@@ -122,15 +128,21 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, remoteS
     }, { context });
   }
   let sessionListener;
+  const authCalls = { observations: 0 };
   const emitSession = async (user, message = '') => {
     const allowed = user?.email === 'lucassdyas9@gmail.com' && user.emailVerified === true
       && user.providerData?.some(provider => provider.providerId === 'google.com');
     await sessionListener?.(allowed ? user : null, message || (user && !allowed ? 'Conta não autorizada.' : ''));
   };
-  const authModule = new vm.SyntheticModule(['observeSession', 'signInWithGoogle', 'signOutAccount'], function () {
-    this.setExport('observeSession', async listener => {
+  let authErrorListener;
+  const authModule = new vm.SyntheticModule(['observeSession', 'signInWithGoogle', 'signOutAccount', 'readCachedSession', 'clearCachedSession'], function () {
+    this.setExport('readCachedSession', () => cachedSession);
+    this.setExport('clearCachedSession', () => { cachedSession = null; });
+    this.setExport('observeSession', async (listener, onError) => {
+      authCalls.observations++;
       sessionListener = listener;
-      await emitSession(authUser);
+      authErrorListener = onError;
+      if (!deferAuth) await emitSession(authUser);
       return () => { sessionListener = null; };
     });
     this.setExport('signInWithGoogle', async () => {
@@ -152,7 +164,8 @@ export async function browser({ now = '2026-12-26T12:00:00-03:00', seed, remoteS
   };
   await settle();
   return {
-    db, document, window, form, settle, emitSession, syncCalls,
+    db, document, window, form, settle, emitSession, syncCalls, authCalls,
+    emitAuthError: error => authErrorListener(error),
     emitSyncStatus: async status => syncListener?.(status),
     flushSync: options => syncModule.namespace.syncPendingChanges(options),
     failNextOpen() { failNextOpen = true; },

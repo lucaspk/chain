@@ -1,6 +1,6 @@
 import { addHabit, archiveHabit, getAppState, removeHabit, restoreArchivedHabit, toggleHabitPaused, toggleTodayCheckIn, updateHabit } from "./db.js";
 import { requestBackgroundSync, startSync, stopSync, syncPendingChanges } from "./firebase-sync.js";
-import { observeSession, signInWithGoogle, signOutAccount } from "./firebase-auth.js";
+import { observeSession, signInWithGoogle, signOutAccount, readCachedSession, clearCachedSession } from "./firebase-auth.js";
 
 const colorsByIcon = new Map([
   ["💧", "#1E88C8"], ["🏋️", "#E0662B"], ["📚", "#8062D6"], ["🥗", "#1F9D6B"], ["🌙", "#C2528B"],
@@ -45,8 +45,13 @@ let dayRefreshTimeout;
 let historyLimit = 30;
 let dialogSession = 0;
 let authorized = false;
+let sessionConfirmed = false;
+let sessionRetryNeeded = false;
+let logoutRequested = false;
 let loginPending = false;
 let stopObservingSession;
+let authenticationStart;
+let openingLocalView;
 const expandedHabitIds = new Set();
 const pendingHabitIds = new Set();
 
@@ -543,10 +548,14 @@ if ("serviceWorker" in navigator) {
 
 function lockApp(message = "Entre com sua conta Google para continuar.") {
   authorized = false;
+  sessionConfirmed = false;
+  sessionRetryNeeded = false;
+  clearCachedSession();
   stopSync();
   document.querySelector("#app-shell").hidden = true;
   document.querySelector("#auth-screen").hidden = false;
   document.querySelector("#auth-message").textContent = message;
+  document.querySelector("#login-button").hidden = false;
   document.querySelector("#login-button").disabled = loginPending;
   if (dialog.open) closeHabitDialog();
   content.innerHTML = "";
@@ -555,6 +564,14 @@ function lockApp(message = "Entre com sua conta Google para continuar.") {
 
 function showAuthError(error) {
   console.error("Não foi possível confirmar o acesso.", error);
+  if (authorized && error?.code === "auth/network-request-failed") {
+    sessionConfirmed = false;
+    sessionRetryNeeded = true;
+    stopSync();
+    document.querySelector("#sync-status").textContent = "Salvo neste dispositivo. Aguardando conexão para confirmar a sessão.";
+    document.querySelector("#sync-retry").hidden = false;
+    return;
+  }
   const messages = {
     "auth/unauthorized-email": "Conta não autorizada. Entre com a conta Google permitida.",
     "auth/unauthorized-domain": `O domínio ${window.location?.hostname || "deste app"} não está autorizado. Adicione-o no Firebase: Authentication → Configurações → Domínios autorizados.`,
@@ -568,24 +585,36 @@ function showAuthError(error) {
   lockApp(message);
 }
 
-async function startAuthentication() {
-  if (stopObservingSession) return;
-  stopObservingSession = await observeSession(async (user, message) => {
+async function openLocalView() {
+  authorized = true;
+  document.querySelector("#auth-screen").hidden = true;
+  try {
+    await render();
+  } catch (error) {
+    if (!authorized) return;
+    console.error("Não foi possível carregar os dados locais.", error);
+    content.innerHTML = emptyState("Não foi possível abrir seus hábitos", "Tente novamente.");
+  }
+  if (authorized) document.querySelector("#app-shell").hidden = false;
+}
+
+function startAuthentication() {
+  if (stopObservingSession) return Promise.resolve();
+  if (authenticationStart) return authenticationStart;
+  authenticationStart = observeSession(async (user, message) => {
     if (!user) {
       lockApp(message || undefined);
       return;
     }
-    authorized = true;
-    document.querySelector("#app-shell").hidden = false;
-    document.querySelector("#auth-screen").hidden = true;
-    try {
-      await render();
-    } catch (error) {
-      console.error("Não foi possível carregar os dados locais.", error);
-      content.innerHTML = emptyState("Não foi possível abrir seus hábitos", "Tente novamente.");
-    }
-    startSync(showSyncStatus);
-  }, showAuthError);
+    if (logoutRequested) return;
+    sessionConfirmed = true;
+    sessionRetryNeeded = false;
+    if (!authorized) openingLocalView = openLocalView();
+    await openingLocalView;
+    if (authorized && !logoutRequested) startSync(showSyncStatus);
+  }, showAuthError).then(stop => { stopObservingSession = stop; })
+    .finally(() => { authenticationStart = null; });
+  return authenticationStart;
 }
 
 async function showSyncStatus(status) {
@@ -609,8 +638,24 @@ async function showSyncStatus(status) {
   }
 }
 
+function retrySession() {
+  if (!authorized || sessionConfirmed || !sessionRetryNeeded || logoutRequested) return;
+  sessionRetryNeeded = false;
+  stopObservingSession?.();
+  stopObservingSession = null;
+  return startAuthentication().catch(showAuthError);
+}
+
+window.addEventListener("online", retrySession);
+window.addEventListener("focus", retrySession);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") return retrySession();
+});
+
 document.querySelector("#sync-retry").addEventListener("click", () => {
-  if (authorized) return syncPendingChanges();
+  if (!authorized) return;
+  if (sessionConfirmed) return syncPendingChanges();
+  return retrySession();
 });
 
 document.querySelector("#login-button").addEventListener("click", async () => {
@@ -619,6 +664,7 @@ document.querySelector("#login-button").addEventListener("click", async () => {
   document.querySelector("#login-button").disabled = true;
   document.querySelector("#auth-message").textContent = "Aguardando login com Google…";
   try {
+    logoutRequested = false;
     await startAuthentication();
     await signInWithGoogle();
   } catch (error) {
@@ -630,6 +676,7 @@ document.querySelector("#login-button").addEventListener("click", async () => {
 });
 
 document.querySelector("#logout-button").addEventListener("click", async () => {
+  logoutRequested = true;
   lockApp("Saindo…");
   document.querySelector("#login-button").disabled = true;
   try {
@@ -643,4 +690,8 @@ document.querySelector("#logout-button").addEventListener("click", async () => {
 });
 
 scheduleDayRefresh();
+if (readCachedSession()) {
+  document.querySelector("#sync-status").textContent = "Salvo neste dispositivo. Verificando sessão…";
+  openingLocalView = openLocalView();
+}
 startAuthentication().catch(showAuthError);

@@ -13,7 +13,24 @@ reescrever seu código; o IndexedDB é fornecido por `fake-indexeddb`.
 Cada teste recebe um banco isolado. Nos testes de interface comuns, o serviço
 de sincronização é simulado; os testes específicos também exercitam os módulos
 reais de sincronização.
-Não há teste de interface em navegador real nesta suíte.
+`startup.test.mjs` verifica abertura local antes da confirmação da sessão,
+check-ins com autenticação pendente, ausência de flash de login, rejeição de
+sessão e manutenção da experiência local quando a verificação falha por rede.
+`auth.test.mjs` também verifica a referência persistida de sessão, sua remoção
+no logout e a proteção contra notificações atrasadas, sem duplicar tokens.
+
+Para testar a interface em Chromium real, com viewport de celular:
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+A suíte em `tests/browser/` usa o app, IndexedDB e serviço de autenticação reais,
+com SDK controlado e sincronização simulada. Confirma que CSS não faz o login
+aparecer durante a restauração e que check-ins funcionam antes de o SDK carregar.
+Para usar um Chrome já instalado, defina `CHAIN_CHROME_EXECUTABLE` com o caminho
+do executável. Esses testes não equivalem à execução em um iPhone físico.
 
 `firebase-build.test.mjs` reconstrói o SDK em uma pasta temporária e compara
 com o arquivo versionado, sem alterar o bundle usado pelo app. Rode `npm ci`

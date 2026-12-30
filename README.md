@@ -37,10 +37,21 @@ npm ci
 npm run build:firebase
 ```
 
-O login usa Google e a persistência local padrão do Firebase Auth. O app só
-exibe e permite alterar hábitos após confirmar uma sessão autorizada. Contas
-diferentes são desconectadas. Sair esconde os dados e fecha formulários, sem
-apagar os hábitos existentes neste navegador. Fazer um novo login requer rede.
+O login usa Google e a persistência local padrão do Firebase Auth. No primeiro
+acesso, o app aguarda confirmar uma sessão autorizada. Em reaberturas, uma
+referência local da última sessão permitida abre os hábitos e aceita alterações
+locais enquanto o Firebase restaura a sessão em segundo plano. Essa referência
+contém apenas versão, UID e e-mail; não contém tokens nem autoriza o Firestore.
+O envio começa somente após a confirmação da sessão real. Sem conexão, os
+dados e a fila locais continuam disponíveis; uma sessão ausente ou recusada
+esconde os dados e mostra o login. Contas diferentes são desconectadas.
+Sair remove a referência imediatamente, esconde os dados e fecha formulários,
+sem apagar os hábitos existentes. Fazer um novo login requer rede.
+
+O shell e a fonte Figtree são servidos localmente e ficam no cache da PWA,
+sem folha de estilo externa bloqueando a abertura. A licença da fonte está em
+`fonts/OFL.txt`. O botão de login fica oculto até terminar a restauração,
+evitando que ele apareça antes da tela inicial de uma sessão existente.
 
 No console Firebase, mantenha Google habilitado em Authentication e adicione
 `lucaspk.github.io` em **Authentication → Configurações → Domínios autorizados**
@@ -123,6 +134,9 @@ hábito ativo; a fila só confirma a operação depois da limpeza completa.
    `users/{uid}/habits` e `users/{uid}/checkIns` no console Firebase.
 3. Desconecte a rede, altere um hábito e confira a indicação de gravação local.
 4. Restaure a rede ou volte ao app; ele deve enviar a fila e confirmar o envio.
+5. Feche e reabra a PWA: os hábitos locais devem aparecer sem passar pelo login.
+   Repita offline e confirme que os check-ins entram na fila. Ao sair, reabrir
+   deve mostrar o login e manter os hábitos ocultos.
 
 Os testes automatizados fazem esse fluxo com o SDK real no emulador, incluindo
 leitura independente e recuperação em um banco local vazio. Não usam sua

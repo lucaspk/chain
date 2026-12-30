@@ -2,3 +2,5 @@ node_modules/
 firebase-debug.log*
 firestore-debug.log*
 .firebase/
+test-results/
+playwright-report/
