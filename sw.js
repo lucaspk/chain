@@ -1,4 +1,4 @@
-const CACHE_NAME = "chain-shell-v23";
+const CACHE_NAME = "chain-shell-v24";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -14,6 +14,9 @@ const APP_SHELL = [
   "./firestore-store.js",
   "./manifest.webmanifest",
   "./icon.svg",
+  "./apple-touch-icon.png",
+  "./icon-192.png",
+  "./icon-512.png",
 ];
 
 self.addEventListener("install", (event) => {

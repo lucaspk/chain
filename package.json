@@ -4,6 +4,7 @@
   "scripts": {
     "test": "TZ=America/Fortaleza node --experimental-vm-modules --test tests/*.test.mjs",
     "test:browser": "playwright test",
+    "build:icons": "node scripts/build-icons.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project demo-chain \"TZ=America/Fortaleza node --experimental-vm-modules --test tests/firebase/*.test.mjs\"",
     "build:firebase": "node scripts/build-firebase.mjs"
   },

@@ -32,6 +32,11 @@ aparecer durante a restauração e que check-ins funcionam antes de o SDK carreg
 Para usar um Chrome já instalado, defina `CHAIN_CHROME_EXECUTABLE` com o caminho
 do executável. Esses testes não equivalem à execução em um iPhone físico.
 
+`pwa-icons.test.mjs` valida a declaração de ícone iOS e os tamanhos reais dos
+PNGs do manifesto. `icons.spec.mjs` decodifica as imagens no navegador e verifica
+opacidade e preservação dos elos dentro da área segura de recorte. O teste do
+service worker também cobre a disponibilidade desses ícones sem rede.
+
 `firebase-build.test.mjs` reconstrói o SDK em uma pasta temporária e compara
 com o arquivo versionado, sem alterar o bundle usado pelo app. Rode `npm ci`
 antes de gerar o bundle: o postinstall do Firebase pode alterar comentários

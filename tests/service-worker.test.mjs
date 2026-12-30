@@ -35,7 +35,7 @@ test('shell e fontes instalados abrem pelo cache com rede indisponível', async 
   let installing;
   listeners.get('install')({ waitUntil(promise) { installing = promise; } });
   await installing;
-  for (const path of ['./', './app.js', './db.js', './firebase-auth.js', './vendor/firebase-auth.js', './styles.css', './fonts/figtree-latin.woff2', './fonts/figtree-latin-ext.woff2']) {
+  for (const path of ['./', './app.js', './db.js', './firebase-auth.js', './vendor/firebase-auth.js', './styles.css', './fonts/figtree-latin.woff2', './fonts/figtree-latin-ext.woff2', './apple-touch-icon.png', './icon-192.png', './icon-512.png']) {
     let responding;
     listeners.get('fetch')({
       request: new Request(new URL(path, base)),

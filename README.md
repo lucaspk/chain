@@ -24,6 +24,20 @@ na nuvem.
 - A exclusão de um hábito e de seus check-ins pede confirmação.
 - Alterações locais entram em uma fila persistente e são enviadas ao Firestore após o login.
 
+## Ícone de instalação
+
+O símbolo de dois elos usa `icon.svg` como fonte. O iPhone recebe
+`apple-touch-icon.png` (180 px); o manifesto oferece PNGs de 192 e 512 px,
+com fundo opaco e símbolo dentro da área segura para recortes adaptáveis.
+Todos esses arquivos fazem parte do cache offline da PWA.
+
+Após editar o SVG, gere novamente os PNGs e versione os resultados:
+
+```sh
+npx playwright install chromium
+npm run build:icons
+```
+
 ## Firebase e acesso
 
 O projeto `chain-90b8d` está configurado em `firebase-config.js`. Esse arquivo
